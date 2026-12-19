@@ -1,13 +1,26 @@
-name: Tests y release
+name: Ficheros y resumen
 
 on:
   push:
-    branches: ['master']
-    tags: ['v*']
-
+    branches: ['develop3']
 
 jobs:
-  test:
+  ficheros:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Descarga el repositorio.
+      - uses: actions/checkout@v6
+      # Falla si hay ficheros compilados en el repositorio.
+      - name: Buscar .class y .jar
+        run: |
+          if git ls-files | grep -E '\.(class|jar)$'; then
+            echo "Hay ficheros compilados en el repositorio"
+            exit 1
+          fi
+
+  resumen:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -21,33 +34,9 @@ jobs:
       # Ejecuta los tests.
       - name: Tests
         run: mvn test
-      # Genera los JAR sin repetir los tests.
-      - name: Package
-        run: mvn package -DskipTests
-      # Guarda los JAR.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: distribution
-          path: applications/*/target/fibonacci-*.jar
-          if-no-files-found: error
-
-  release:
-    # Publica solo al subir un tag nuevo.
-    if: startsWith(github.ref, 'refs/tags/') && github.event.created == true
-    # Espera a que pasen los tests.
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      # Descarga los JAR.
-      - uses: actions/download-artifact@v4
-        with:
-          name: distribution
-          path: applications
-      - name: Publicar release
-        run: gh release create "$VERSION" applications/*/target/fibonacci-*.jar --verify-tag --generate-notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ github.ref_name }}
+      # Escribe el resultado en la página de la Action, aunque algún test falle.
+      - name: Resumen
+        if: always()
+        run: |
+          echo "## Resultado de los tests" >> "$GITHUB_STEP_SUMMARY"
+          cat applications/*/target/surefire-reports/*.txt >> "$GITHUB_STEP_SUMMARY"
